@@ -11,10 +11,12 @@ shopt -s nullglob
 
 ROOT="${1:-.}"
 OUTPUT_DIR="${2:-$ROOT/pdfs}"
+JOBS="${3:-4}"
 
 # Create output directory
 mkdir -p "$OUTPUT_DIR"
 echo "==> Saving PDFs to: $OUTPUT_DIR"
+echo "==> Parallel jobs: $JOBS"
 
 echo "==> Scanning for chapters in: $ROOT"
 # Find all subdirectories (excluding root itself)
@@ -42,16 +44,27 @@ for (( i=0; i<total_chapters; i++ )); do
     chapter_dir="${chapters[$i]}"
     current=$((i + 1))
 
-    # Collect and sort images
-    images=( "$chapter_dir"/*.jpg "$chapter_dir"/*.jpeg "$chapter_dir"/*.png "$chapter_dir"/*.webp )
-    mapfile -t sorted_images < <(printf '%s\n' "${images[@]}" | sort -V)
+    # Run processing in background
+    (
+        # Collect and sort images (re-evaluated inside subshell for safety)
+        images=( "$chapter_dir"/*.jpg "$chapter_dir"/*.jpeg "$chapter_dir"/*.png "$chapter_dir"/*.webp )
+        mapfile -t sorted_images < <(printf '%s\n' "${images[@]}" | sort -V)
 
-    # Output PDF name matches the chapter directory
-    chapter_name=$(basename "$chapter_dir")
-    out_pdf="$OUTPUT_DIR/${chapter_name}.pdf"
+        # Output PDF name matches the chapter directory
+        chapter_name=$(basename "$chapter_dir")
+        out_pdf="$OUTPUT_DIR/${chapter_name}.pdf"
 
-    echo "[$current/$total_chapters] → Creating $out_pdf (${#sorted_images[@]} images)"
-    magick "${sorted_images[@]}" -compress jpeg -quality 90 "$out_pdf"
+        echo "[$current/$total_chapters] → Creating $out_pdf (${#sorted_images[@]} images)"
+        magick "${sorted_images[@]}" -compress jpeg -quality 90 "$out_pdf"
+    ) &
+
+    # Limit the number of background jobs
+    if [[ $(jobs -r -p | wc -l) -ge $JOBS ]]; then
+        wait -n
+    fi
 done
 
+# Wait for any remaining jobs to finish
+wait
 echo "==> Finished processing $total_chapters chapters."
+echo "==> Results are available in: $OUTPUT_DIR"

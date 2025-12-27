@@ -62,4 +62,4 @@ for cbz in "$ROOT"/*.cbz; do
     rm -rf "$temp_dir"
 done
 
-echo "Done! You can now run ./make_chapter_pdfs.sh \"$ROOT\""
+echo "Unarchiving done!"
